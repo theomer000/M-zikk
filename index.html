@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>omer_Flix - God Mode Studio</title>
+    <style>
+        :root { --neon: #ff0055; --dark: #050505; --accent: #00ffcc; }
+        body { background: var(--dark); color: white; font-family: 'Inter', sans-serif; margin: 0; padding-bottom: 50px; }
+        
+        /* PLAYER */
+        .video-container { width: 100%; max-width: 800px; margin: 0 auto; background: #000; aspect-ratio: 16 / 9; display: flex; align-items: center; justify-content: center; position: sticky; top: 0; z-index: 100; box-shadow: 0 10px 30px rgba(255,0,85,0.2); }
+        video { width: 100%; height: 100%; display: none; }
+        
+        /* FX PANEL */
+        .fx-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 15px; }
+        .fx-card { background: rgba(255,255,255,0.05); padding: 15px; border-radius: 15px; border: 1px solid #222; }
+        .fx-title { font-size: 10px; color: var(--neon); font-weight: 800; text-transform: uppercase; margin-bottom: 10px; letter-spacing: 1px; }
+        
+        label { display: block; font-size: 9px; opacity: 0.6; margin-top: 5px; }
+        input[type=range] { width: 100%; accent-color: var(--neon); cursor: pointer; }
+
+        /* BUTTONS */
+        .btn-group { display: flex; gap: 10px; padding: 0 15px 15px; }
+        .btn { flex: 1; padding: 10px; border-radius: 10px; border: 1px solid #333; background: #111; color: white; font-size: 11px; font-weight: bold; cursor: pointer; transition: 0.3s; }
+        .btn.active { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 10px rgba(0,255,204,0.3); }
+
+        .upload-btn { display: block; margin: 0 15px 15px; padding: 15px; border: 2px dashed #333; border-radius: 15px; color: #666; text-align: center; cursor: pointer; font-weight: 900; }
+        #file-input { display: none; }
+
+        .list { padding: 0 15px; }
+        .item { background: #111; margin-bottom: 8px; padding: 12px; border-radius: 12px; display: flex; align-items: center; gap: 12px; cursor: pointer; border: 1px solid #111; }
+        .item.active { border-color: var(--neon); background: rgba(255,0,85,0.05); }
+        .info { flex: 1; overflow: hidden; font-size: 13px; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <div class="video-container">
+        <video id="main-video" controls crossorigin="anonymous"></video>
+        <div id="status" style="color:#555; font-weight: 900;">@omer_Flix GOD MODE</div>
+    </div>
+
+    <div class="fx-grid">
+        <div class="fx-card">
+            <div class="fx-title">🔊 Master Volume (999x)</div>
+            <input type="range" id="vol999" min="1" max="10" step="0.1" value="1">
+            <label id="vol-val">Level: 1.0</label>
+        </div>
+        <div class="fx-card">
+            <div class="fx-title">🐌 Slowed & Reverb</div>
+            <input type="range" id="slowedRate" min="0.5" max="1.5" step="0.01" value="1">
+            <label id="rate-val">Hız: 1.0x</label>
+        </div>
+        <div class="fx-card" style="grid-column: span 2;">
+            <div class="fx-title">🌀 8D & Bass System</div>
+            <label>Bass Boost</label>
+            <input type="range" id="bass" min="0" max="25" value="0">
+            <label>8D Rotation</label>
+            <input type="range" id="surround" min="0" max="100" value="0">
+        </div>
+    </div>
+
+    <div class="btn-group">
+        <button class="btn" id="karaoke-btn" onclick="toggleKaraoke()">🎤 KARAOKE MODU</button>
+    </div>
+
+    <div class="upload-section">
+        <input type="file" id="file-input" accept="audio/*,video/*" multiple>
+        <label for="file-input" class="upload-btn">📁 DOSYA YÜKLE (MP3/MP4)</label>
+    </div>
+
+    <div class="list" id="media-list"></div>
+
+    <script>
+        const video = document.getElementById('main-video');
+        const fileInput = document.getElementById('file-input');
+        let mediaItems = [];
+        let audioCtx, source, gainNode, bassFilter, pannerNode, karaokeFilter;
+        let isKaraoke = false;
+
+        function initAudio() {
+            if (audioCtx) return;
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            source = audioCtx.createMediaElementSource(video);
+            
+            gainNode = audioCtx.createGain();
+            bassFilter = audioCtx.createBiquadFilter();
+            bassFilter.type = "lowshelf";
+            bassFilter.frequency.value = 200;
+            
+            pannerNode = audioCtx.createStereoPanner();
+            
+            // Karaoke: Orta frekansları (vokal) temizleme filtresi
+            karaokeFilter = audioCtx.createBiquadFilter();
+            karaokeFilter.type = "peaking";
+            karaokeFilter.frequency.value = 1000;
+            karaokeFilter.Q.value = 1;
+            karaokeFilter.gain.value = 0;
+
+            source.connect(karaokeFilter);
+            karaokeFilter.connect(bassFilter);
+            bassFilter.connect(gainNode);
+            gainNode.connect(pannerNode);
+            pannerNode.connect(audioCtx.destination);
+            
+            animate8D();
+        }
+
+        // 999x Ses Yükseltme
+        document.getElementById('vol999').oninput = (e) => {
+            const val = e.target.value;
+            if(gainNode) gainNode.gain.value = val;
+            document.getElementById('vol-val').innerText = "Level: " + (val * 100).toFixed(0);
+        };
+
+        // Slowed & Reverb (Hız ayarı)
+        document.getElementById('slowedRate').oninput = (e) => {
+            video.playbackRate = e.target.value;
+            document.getElementById('rate-val').innerText = "Hız: " + e.target.value + "x";
+        };
+
+        // Karaoke Modu
+        function toggleKaraoke() {
+            initAudio();
+            isKaraoke = !isKaraoke;
+            const btn = document.getElementById('karaoke-btn');
+            if(isKaraoke) {
+                karaokeFilter.gain.value = -40; // Vokal frekansını öldür
+                btn.classList.add('active');
+            } else {
+                karaokeFilter.gain.value = 0;
+                btn.classList.remove('active');
+            }
+        }
+
+        // 8D Animasyon
+        let angle = 0;
+        function animate8D() {
+            const speed = document.getElementById('surround').value / 1500;
+            if (speed > 0 && pannerNode) {
+                angle += speed;
+                pannerNode.pan.value = Math.sin(angle);
+            } else if (pannerNode) {
+                pannerNode.pan.value = 0;
+            }
+            requestAnimationFrame(animate8D);
+        }
+
+        document.getElementById('bass').oninput = (e) => { if(bassFilter) bassFilter.gain.value = e.target.value; };
+
+        fileInput.onchange = (e) => {
+            Array.from(e.target.files).forEach(file => {
+                mediaItems.push({ name: file.name, url: URL.createObjectURL(file), type: file.type.startsWith('video') ? 'video' : 'audio' });
+            });
+            render();
+        };
+
+        function render() {
+            document.getElementById('media-list').innerHTML = mediaItems.map((m, i) => `
+                <div class="item" id="media-${i}" onclick="playMedia(${i})">
+                    <span>${m.type === 'video' ? '🎬' : '🎵'}</span>
+                    <div class="info">${m.name}</div>
+                </div>
+            `).join('');
+        }
+
+        function playMedia(i) {
+            initAudio();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            video.style.display = 'block';
+            video.src = mediaItems[i].url;
+            video.play();
+            document.querySelectorAll('.item').forEach(el => el.classList.remove('active'));
+            document.getElementById(`media-${i}`).classList.add('active');
+        }
+    </script>
+</body>
+</html>
+
